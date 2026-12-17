@@ -8,6 +8,7 @@ git diff --cached --quiet
 base=186611bcb2e942dd13d65bcfc64eafd7618938d2
 upstream=429bdae2e446c5cca42fcee3454965446a62c52c
 trusted=066c2c8c09e9995129efdc903d3480a8e9c72255
+[[ $(git rev-parse 'refs/tags/texstudio-vim-4.9.9-r1.1^{}') == "$base" ]]
 git merge-base --is-ancestor 65de45c31bbc4da8e018842b8a25e6266be1372c "$base"
 git fetch --no-tags https://github.com/texstudio-org/texstudio.git refs/tags/4.9.10
 [[ $(git rev-parse 'FETCH_HEAD^{}') == "$upstream" ]]
@@ -44,5 +45,6 @@ COMMIT
   git restore --source="$trusted" --staged --worktree -- .github
   git diff --exit-code "$trusted" -- .github
   git diff --exit-code "$fixture" -- . ':(exclude).github'
-  echo "Validating source $fixture ($tree) with controls from $trusted"
+  printf 'Validation only. Source %s, tree %s, controls %s. No release authorization.\n' \
+    "$fixture" "$tree" "$trusted" | tee -a "$GITHUB_STEP_SUMMARY"
 }

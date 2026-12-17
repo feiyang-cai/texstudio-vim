@@ -497,10 +497,20 @@ jobs:
         run: .github/scripts/prepare-windows-gui.ps1
       - name: Desktop input dependencies
         run: python -m pip install pyautogui pillow
+      - name: Stage ARM focus harness from validation commit
+        if: matrix.runner == 'windows-11-arm'
+        shell: bash
+        run: |
+          set -eo pipefail
+          mkdir "$RUNNER_TEMP/arm-focus"
+          git archive "$GITHUB_SHA:.github/scripts" smoke-native-package.py windows_gui_guard.py windows_desktop_input.py package_identity.py |
+            tar -xf - -C "$RUNNER_TEMP/arm-focus"
+          echo "ARM_SMOKE=$RUNNER_TEMP/arm-focus/smoke-native-package.py" >> "$GITHUB_ENV"
+          echo "TXS_ARM_DESKTOP_WAIT=1" >> "$GITHUB_ENV"
       - name: Packaged OS keyboard and mouse tests
         env:
           BUILD_SHA: ${{ github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10' && 'd6e3a259b174171faf6d5976613bd66db82fb510' || github.sha }}
-        run: python .github/scripts/smoke-native-package.py
+        run: python "${{ env.ARM_SMOKE || '.github/scripts/smoke-native-package.py' }}"
       - name: Save GUI diagnostics
         if: always()
         uses: actions/upload-artifact@v7

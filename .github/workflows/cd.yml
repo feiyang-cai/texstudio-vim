@@ -89,6 +89,7 @@ jobs:
           echo "GIT_VERSION=${GIT_VERSION}">> $GITHUB_OUTPUT
 
       - name: Detect if codesign
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-')
         run: |
           # Nonexistent context property evaluates to an empty string.
           # https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/contexts#about-contexts
@@ -268,6 +269,7 @@ jobs:
           echo "GIT_VERSION=${GIT_VERSION}">> $GITHUB_OUTPUT
 
       - name: Detect if codesign
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-')
         run: |
           # Nonexistent context property evaluates to an empty string.
           # https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/contexts#about-contexts
@@ -542,30 +544,9 @@ jobs:
         run: git fetch --tags --force
 
       - name: Install Dependencies
-        run: |
-          wget https://github.com/sunderme/homebrew-qt6-modules/releases/download/${{ env.OSX_QT_VERSION }}/QtBase-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          sudo tar xvf ./QtBase-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz -C /usr/local
-          rm QtBase-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          wget https://github.com/sunderme/homebrew-qt6-modules/releases/download/${{ env.OSX_QT_VERSION }}/QtSvg-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          sudo tar xvf ./QtSvg-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz -C /usr/local/QtBase-${{ env.OSX_QT_VERSION }}-Darwin --strip-components=1
-          rm QtSvg-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          wget https://github.com/sunderme/homebrew-qt6-modules/releases/download/${{ env.OSX_QT_VERSION }}/Qt5Compat-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          sudo tar xvf ./Qt5Compat-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz -C /usr/local/QtBase-${{ env.OSX_QT_VERSION }}-Darwin --strip-components=1
-          rm Qt5Compat-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          wget https://github.com/sunderme/homebrew-qt6-modules/releases/download/${{ env.OSX_QT_VERSION }}/QtTools-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          sudo tar xvf ./QtTools-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz -C /usr/local/QtBase-${{ env.OSX_QT_VERSION }}-Darwin --strip-components=1
-          rm QtTools-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          wget https://github.com/sunderme/homebrew-qt6-modules/releases/download/${{ env.OSX_QT_VERSION }}/QtDeclarative-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          sudo tar xvf ./QtDeclarative-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz -C /usr/local/QtBase-${{ env.OSX_QT_VERSION }}-Darwin --strip-components=1
-          rm QtDeclarative-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          wget https://github.com/sunderme/homebrew-qt6-modules/releases/download/${{ env.OSX_QT_VERSION }}/poppler-${{ env.OSX_POPPLER_VERSION }}-Darwin.tar.xz
-          sudo tar xvf ./poppler-${{ env.OSX_POPPLER_VERSION}}-Darwin.tar.xz -C /usr/local --strip-components=1
-          rm poppler-${{ env.OSX_POPPLER_VERSION }}-Darwin.tar.xz
-          wget https://github.com/sunderme/homebrew-qt6-modules/releases/download/${{ env.OSX_QT_VERSION }}/QuaZip-${{ env.OSX_QUAZIP_VERSION }}-Darwin.tar.xz
-          sudo tar xvf ./QuaZip-${{ env.OSX_QUAZIP_VERSION }}-Darwin.tar.xz -C /usr/local --strip-components=1
-          rm QuaZip-${{ env.OSX_QUAZIP_VERSION }}-Darwin.tar.xz
-          brew install --quiet cairo fontconfig freetype gettext jpeg libpng libtiff little-cms2 openjpeg
-          brew install --quiet ninja pkg-config
+        env:
+          HOST_TYPE: ${{ runner.environment }}
+        run: bash .github/scripts/intel-deps.sh
 
       - name: Configure
         run: |

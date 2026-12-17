@@ -28,9 +28,23 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+      - name: Intel dependencies
+        if: matrix.runner == 'macos-15-intel'
+        env:
+          HOST_TYPE: ${{ runner.environment }}
+        run: bash .github/scripts/intel-deps.sh
+      - name: Intel configure
+        if: matrix.runner == 'macos-15-intel'
+        run: >-
+          /usr/local/QtBase-6.12.0-Darwin/bin/qt-cmake -S . -B build-vim -G Ninja
+          -DCMAKE_DISABLE_FIND_PACKAGE_QuaZip-Qt6=ON -DCMAKE_DISABLE_FIND_PACKAGE_QuaZip=ON
+          -DCMAKE_BUILD_TYPE=Debug -DTEXSTUDIO_ENABLE_TESTS=ON
+          -DTEXSTUDIO_BUILD_ADWAITA=OFF -DTEXSTUDIO_ENABLE_CRASH_HANDLER=OFF
       - name: Dependencies
+        if: matrix.runner != 'macos-15-intel'
         run: brew install cmake ninja qt hunspell poppler pkg-config
       - name: Configure
+        if: matrix.runner != 'macos-15-intel'
         run: >-
           cmake -S . -B build-vim -G Ninja
           -DCMAKE_PREFIX_PATH="$(brew --prefix qt);$(brew --prefix hunspell)"

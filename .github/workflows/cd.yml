@@ -31,6 +31,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare pinned 4.9.10 validation source
+        if: github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10'
+        shell: bash
+        run: bash .github/scripts/validate-4910.sh
       - uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
@@ -89,6 +94,7 @@ jobs:
           echo "GIT_VERSION=${GIT_VERSION}">> $GITHUB_OUTPUT
 
       - name: Detect if codesign
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-')
         run: |
           # Nonexistent context property evaluates to an empty string.
           # https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/contexts#about-contexts
@@ -107,7 +113,7 @@ jobs:
 
       - name: Codesign binary
         id: sign_binary
-        if: env.IF_CODESIGN == 'true'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true'
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: "${{ secrets.SIGNPATH_API_TOKEN }}"
@@ -124,7 +130,7 @@ jobs:
 
       - name: use signed binary
         id: use_signed_binary
-        if: env.IF_CODESIGN == 'true'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true'
         run: |
           mv signed-artifacts/texstudio.exe build/texstudio.exe
 
@@ -155,7 +161,7 @@ jobs:
 
       - name: Codesign
         id: sign
-        if: env.IF_CODESIGN == 'true'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true'
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: "${{ secrets.SIGNPATH_API_TOKEN }}"
@@ -172,13 +178,13 @@ jobs:
 
       - name: copy signed installer
         id: copy_signed_binary
-        if: env.IF_CODESIGN == 'true'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true'
         run: |
           cp signed-artifacts/texstudio-vim-win-qt6-${{ steps.package.outputs.VERSION_NAME }}.exe texstudio-vim-${{ steps.package.outputs.GIT_VERSION }}-win-qt6-signed.exe
 
       - name: Upload signed installer to GitHub Artifacts
         id: upload-artifact-signed
-        if: env.IF_CODESIGN == 'true' && github.event_name != 'pull_request'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: texstudio-vim-win-qt6-signed-exe
@@ -209,6 +215,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare pinned 4.9.10 validation source
+        if: github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10'
+        shell: bash
+        run: bash .github/scripts/validate-4910.sh
       - uses: msys2/setup-msys2@v2
         with:
           msystem: CLANGARM64
@@ -268,6 +279,7 @@ jobs:
           echo "GIT_VERSION=${GIT_VERSION}">> $GITHUB_OUTPUT
 
       - name: Detect if codesign
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-')
         run: |
           # Nonexistent context property evaluates to an empty string.
           # https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/contexts#about-contexts
@@ -286,7 +298,7 @@ jobs:
 
       - name: Codesign binary
         id: sign_binary
-        if: env.IF_CODESIGN == 'true'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true'
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: "${{ secrets.SIGNPATH_API_TOKEN }}"
@@ -303,7 +315,7 @@ jobs:
 
       - name: use signed binary
         id: use_signed_binary
-        if: env.IF_CODESIGN == 'true'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true'
         run: |
           mv signed-artifacts/texstudio.exe build/texstudio.exe
 
@@ -334,7 +346,7 @@ jobs:
 
       - name: Codesign
         id: sign
-        if: env.IF_CODESIGN == 'true'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true'
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: "${{ secrets.SIGNPATH_API_TOKEN }}"
@@ -351,13 +363,13 @@ jobs:
 
       - name: copy signed installer
         id: copy_signed_binary
-        if: env.IF_CODESIGN == 'true'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true'
         run: |
           cp signed-artifacts/texstudio-vim-win-qt6-${{ steps.package.outputs.VERSION_NAME }}.exe texstudio-vim-${{ steps.package.outputs.GIT_VERSION }}-win-arm-qt6-signed.exe
 
       - name: Upload signed installer to GitHub Artifacts
         id: upload-artifact-signed
-        if: env.IF_CODESIGN == 'true' && github.event_name != 'pull_request'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: texstudio-vim-win-arm-qt6-signed-exe
@@ -386,6 +398,11 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare pinned 4.9.10 validation source
+        if: github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10'
+        shell: bash
+        run: bash .github/scripts/validate-4910.sh
 
       - name: Fetch tag annotations
         run: git fetch --tags --force
@@ -457,6 +474,13 @@ jobs:
             artifact: texstudio-vim-osx-m1
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10' && '0' || '1' }}
+          persist-credentials: false
+      - name: Prepare pinned 4.9.10 validation source
+        if: github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10'
+        shell: bash
+        run: bash .github/scripts/validate-4910.sh
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -472,7 +496,7 @@ jobs:
         run: python -m pip install pyautogui pillow
       - name: Packaged OS keyboard and mouse tests
         env:
-          BUILD_SHA: ${{ github.sha }}
+          BUILD_SHA: ${{ github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10' && 'd6e3a259b174171faf6d5976613bd66db82fb510' || github.sha }}
         run: python .github/scripts/smoke-native-package.py
       - name: Save GUI diagnostics
         if: always()
@@ -504,6 +528,13 @@ jobs:
             image: fedora:43
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10' && '0' || '1' }}
+          persist-credentials: false
+      - name: Prepare pinned 4.9.10 validation source
+        if: github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10'
+        shell: bash
+        run: bash .github/scripts/validate-4910.sh
       - uses: actions/download-artifact@v8
         with:
           name: texstudio-linux
@@ -512,7 +543,7 @@ jobs:
         env:
           SMOKE_NAME: ${{ matrix.name }}
           SMOKE_IMAGE: ${{ matrix.image }}
-          BUILD_SHA: ${{ github.sha }}
+          BUILD_SHA: ${{ github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10' && 'd6e3a259b174171faf6d5976613bd66db82fb510' || github.sha }}
         run: >-
           docker run --rm --volume "$PWD:/work" --workdir /work
           --env SMOKE_NAME --env BUILD_SHA "$SMOKE_IMAGE"
@@ -537,6 +568,11 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare pinned 4.9.10 validation source
+        if: github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10'
+        shell: bash
+        run: bash .github/scripts/validate-4910.sh
 
       - name: Fetch tag annotations
         run: git fetch --tags --force
@@ -638,6 +674,11 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare pinned 4.9.10 validation source
+        if: github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10'
+        shell: bash
+        run: bash .github/scripts/validate-4910.sh
 
       - name: Fetch tag annotations
         run: git fetch --tags --force

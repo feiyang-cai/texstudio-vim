@@ -28,6 +28,13 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10' && '0' || '1' }}
+          persist-credentials: false
+      - name: Prepare pinned 4.9.10 validation source
+        if: github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10'
+        shell: bash
+        run: bash .github/scripts/validate-4910.sh
       - name: Dependencies
         run: brew install cmake ninja qt hunspell poppler pkg-config
       - name: Configure
@@ -69,6 +76,13 @@ jobs:
         shell: msys2 {0}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10' && '0' || '1' }}
+          persist-credentials: false
+      - name: Prepare pinned 4.9.10 validation source
+        if: github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10'
+        shell: bash
+        run: bash .github/scripts/validate-4910.sh
       - uses: msys2/setup-msys2@v2
         with:
           msystem: ${{ matrix.msystem }}

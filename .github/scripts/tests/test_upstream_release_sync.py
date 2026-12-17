@@ -50,13 +50,28 @@ class UpstreamReleaseSyncTests(unittest.TestCase):
              'published_at': '2026-10-02T00:00:00Z'},
             {'draft': False, 'prerelease': False, 'tag_name': '5.0.0',
              'published_at': '2026-10-01T00:00:00Z'},
-            {'draft': False, 'prerelease': True, 'tag_name': '5.0.1beta1',
+            {'draft': False, 'prerelease': True, 'tag_name': '5.0.3beta1',
              'published_at': '2026-10-02T12:00:00Z'},
         ]
         progress = {'upstream_tag': '5.0.0', 'published_at': '2026-10-01T00:00:00Z'}
         self.assertEqual(detector.next_release(releases, 'stable', progress)['tag_name'], '5.0.1')
         self.assertEqual(detector.next_release(releases, 'prerelease', progress)['tag_name'],
-                         '5.0.1beta1')
+                         '5.0.3beta1')
+
+    def test_superseded_previews_do_not_block_next_cycle(self):
+        progress = {'upstream_tag': '4.9.10alpha1', 'published_at': '2026-11-07'}
+        releases = [dict(tag_name=tag, prerelease=preview, published_at=date, draft=False)
+                    for tag, preview, date in [
+                        ('4.9.11alpha2', True, '2026-12-12'),
+                        ('4.9.10', False, '2026-11-20'),
+                        ('4.9.10rc1', True, '2026-11-15'),
+                        ('4.9.10beta1', True, '2026-11-14')]]
+        self.assertEqual(detector.next_release(iter(releases), 'prerelease', progress)['tag_name'],
+                         '4.9.11alpha2')
+        self.assertIsNone(detector.next_release(releases[1:], 'prerelease', progress))
+        releases[1]['draft'] = True
+        self.assertEqual(detector.next_release(releases, 'prerelease', progress)['tag_name'],
+                         '4.9.10beta1')
 
     def test_dry_run_prevents_sync_issue_mutations(self):
         self.assertFalse(detector.sync_issue_mutations_enabled({'dry_run': True}))

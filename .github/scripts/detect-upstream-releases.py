@@ -20,10 +20,16 @@ def classify_release(release):
 
 
 def next_release(releases, kind, progress):
+    releases = list(releases)
+    # A published final release retires previews of the same version.
+    stable = {r['tag_name'] for r in releases
+              if classify_release(r) == 'stable' and r.get('published_at')}
     newer = [
         release for release in releases
         if classify_release(release) == kind
         and release.get('published_at')
+        and (kind != 'prerelease' or
+             re.sub(r'(alpha|beta|rc)[0-9]+$', '', release['tag_name']) not in stable)
         and release['tag_name'] != progress['upstream_tag']
         and release['published_at'] >= progress['published_at']
     ]

@@ -25,13 +25,36 @@ while read -r digest archive; do
     *) sudo tar xf "$archive" -C /usr/local --strip-components=1 ;;
   esac
 done < SHA256SUMS
-# Move only the image's existing Python framework shims into the temporary
-# runner directory. Leave Homebrew and unrelated installations untouched.
-mkdir framework-shims
-for path in /usr/local/bin/{idle3.15,pip3.15,pydoc3.15,python3.15,python3.15-config}; do
-  if [[ -L "$path" && "$(readlink "$path")" == "/Library/Frameworks/Python.framework/Versions/3.15/bin/${path##*/}" ]]; then
-    mv "$path" framework-shims/
-  fi
-done
-brew install --quiet cairo fontconfig freetype gettext jpeg libpng libtiff little-cms2 openjpeg ninja pkg-config
+# The Intel image has the other libraries and build tools. Asking brew for
+# them upgrades Cairo and rebuilds Python. Only supply missing codec ABIs.
+for tool in cmake ninja pkg-config; do command -v "$tool"; done
+opt=/usr/local/opt
+fetch() {
+  curl --fail --location --retry 3 -o "$1" "$2"
+  printf '%s  %s\n' "$3" "$1" | shasum -a 256 -c -
+}
+# mkdir without -p refuses to write through an existing keg or symlink.
+if [[ ! -f "$opt/openjpeg/lib/libopenjp2.7.dylib" ]]; then
+  repo=https://github.com/uclouvain/openjpeg
+  fetch openjpeg.tar.gz "$repo/archive/refs/tags/v2.5.4.tar.gz" \
+    a695fbe19c0165f295a8531b1e4e855cd94d0875d2f88ec4b61080677e27188a
+  tar xf openjpeg.tar.gz
+  # Match Homebrew 2.5.4_1 backports for OSV-2025-219 and CVE-2026-6192.
+  while read -r commit digest; do
+    fetch fix.patch "$repo/commit/$commit.patch?full_index=1" "$digest"
+    patch -d openjpeg-2.5.4 -p1 < fix.patch
+  done <<'PATCHES'
+91d08b11a72764f6d199f32fa0c1b1abd4edc2ad 40648d63bfbb0f6c3a41cb9425ac48c396772c3527fff4b2979b07f42aaea6b8
+839936aa33eb8899bbbd80fda02796bb65068951 d06af7a5e1681bb602e71bc1724718ff07f49aace9d841164658d72b1cfe7d5d
+PATCHES
+  mkdir "$opt/openjpeg"
+  cmake -S openjpeg-2.5.4 -B codec-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX="$opt/openjpeg" -DCMAKE_INSTALL_NAME_DIR="$opt/openjpeg/lib" \
+    -DBUILD_CODEC=OFF -DBUILD_DOC=OFF -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF
+  cmake --build codec-build --parallel 3
+  cmake --install codec-build
+fi
+test -f "$opt/jpeg-turbo/lib/libjpeg.8.dylib"
+test -f "$opt/openjpeg/lib/libopenjp2.7.dylib"
+echo "PKG_CONFIG_PATH=$opt/openjpeg/lib/pkgconfig:$opt/jpeg-turbo/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
 test -x /usr/local/QtBase-6.12.0-Darwin/bin/qt-cmake

@@ -294,3 +294,57 @@ class IntegrationTests(unittest.TestCase):
                 wait_for_desktop(lambda: title, lambda: now[0],
                                  lambda dt: now.__setitem__(0, now[0] + dt))
             self.assertEqual(now[0], 150)
+
+
+class ArmDiagnosticTests(unittest.TestCase):
+    def observe(self, owner=544, opened=True, queried=True, pid=544, enabled=True):
+        import json
+        import os
+        kernel, api = Mock(), Mock()
+        kernel.OpenProcess.return_value = 91 if opened else 0
+        def query(handle, flags, buf, size):
+            buf.value = r'C:\Private\NotForLogs\Example.exe'
+            return queried
+        def lookup(hwnd, out):
+            out._obj.value = owner
+            return 7
+        kernel.QueryFullProcessImageNameW.side_effect = query
+        api.GetWindowThreadProcessId.side_effect = lookup
+        guard = WindowsFocusGuard.__new__(WindowsFocusGuard)
+        guard.state = FocusState(640)
+        guard.state.armed = True
+        guard.foreground_events = []
+        with tempfile.TemporaryDirectory() as out, patch.dict(os.environ, {
+                'TXS_ARM_DESKTOP_WAIT': '1' if enabled else '0'}), patch.object(
+                ctypes, 'WinDLL', create=True, return_value=kernel), patch.object(
+                ctypes, 'get_last_error', create=True, return_value=5):
+            guard.output = Path(out)
+            guard._record_foreground(api, 656056, pid, 469484)
+            log = (guard.output / 'foreground-events.jsonl').read_text()
+            self.assertNotIn('Private', log)
+            self.assertEqual(guard.foreground_events, [(656056, pid)])
+            with self.assertRaises(GuardError):
+                guard.state.check(640)
+            if enabled and pid:
+                kernel.OpenProcess.assert_called_once_with(0x1000, False, pid)
+            else:
+                kernel.OpenProcess.assert_not_called()
+            if opened and pid and enabled:
+                kernel.CloseHandle.assert_called_once_with(91)
+            else:
+                kernel.CloseHandle.assert_not_called()
+            return json.loads(log)
+
+    def test_observed_image_basename(self):
+        self.assertEqual(self.observe()['image'], 'Example.exe')
+
+    def test_unknown_or_changed_owner(self):
+        self.assertEqual(self.observe(pid=0)['image_status'], 'unknown-owner')
+        self.assertEqual(self.observe(owner=123)['image_status'], 'owner-changed')
+
+    def test_denied_query_keeps_failure(self):
+        self.assertEqual(self.observe(opened=False)['image_status'], 'open-failed')
+        self.assertEqual(self.observe(queried=False)['image_status'], 'query-failed')
+
+    def test_no_lookup_without_arm_opt_in(self):
+        self.assertNotIn('image', self.observe(enabled=False))

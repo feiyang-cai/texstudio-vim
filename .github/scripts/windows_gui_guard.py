@@ -2,6 +2,7 @@
 import ctypes
 from ctypes import wintypes
 import json
+import ntpath
 import os
 from pathlib import Path
 import subprocess
@@ -88,6 +89,32 @@ class FocusState:
             raise GuardError(f'Desktop focus is not on the packaged application: {owner}')
 
 
+def _owner_image(api, window, pid):
+    """Best-effort event attribution only. Never log paths, titles or arguments."""
+    if not pid or not window:
+        return {'image_status': 'unknown-owner'}
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return {'image_status': 'open-failed', 'winerror': ctypes.get_last_error()}
+    try:
+        size = wintypes.DWORD(32768)
+        path = ctypes.create_unicode_buffer(size.value)
+        if not kernel.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size)):
+            return {'image_status': 'query-failed', 'winerror': ctypes.get_last_error()}
+        owner = wintypes.DWORD()
+        if not api.GetWindowThreadProcessId(window, ctypes.byref(owner)) or owner.value != pid:
+            return {'image_status': 'owner-changed'}
+        return {'image_status': 'observed', 'image': ntpath.basename(path.value)}
+    finally:
+        kernel.CloseHandle(handle)
+
+
 class WindowsFocusGuard:
     """WinEvent hook with a dedicated message pump, plus synchronous PID checks."""
     def __init__(self, pid, output):
@@ -121,6 +148,17 @@ class WindowsFocusGuard:
         api.GetWindowThreadProcessId(api.GetForegroundWindow(), ctypes.byref(pid))
         return pid.value
 
+    def _record_foreground(self, api, window, pid, event_time):
+        self.foreground_events.append((window, pid))
+        self.state.event(pid)  # Always latch loss before inspecting the owner.
+        event = {'pid': pid, 'window': window, 'armed': self.state.armed,
+                 'event_time': event_time, 'expected_pid': self.state.pid}
+        if (self.state.armed and pid != self.state.pid and
+                os.environ.get('TXS_ARM_DESKTOP_WAIT') == '1'):
+            event.update(_owner_image(api, window, pid))
+        with (self.output / 'foreground-events.jsonl').open('a', encoding='utf-8') as log:
+            log.write(json.dumps(event) + '\n')
+
     def _watch(self):
         api = ctypes.WinDLL('user32', use_last_error=True)
         kernel = ctypes.WinDLL('kernel32', use_last_error=True)
@@ -144,11 +182,7 @@ class WindowsFocusGuard:
                     api.GetWindowThreadProcessId(window, ctypes.byref(pid))
                     # A destroyed/unresolvable event window produces PID 0 and
                     # is fatal after arm, even if cleanup already restored us.
-                    self.foreground_events.append((window, pid.value))
-                    self.state.event(pid.value)
-                    with (self.output / 'foreground-events.jsonl').open('a', encoding='utf-8') as log:
-                        log.write(json.dumps({'pid': pid.value, 'window': window,
-                                              'armed': self.state.armed, 'event_time': _time}) + '\n')
+                    self._record_foreground(api, window, pid.value, _time)
                 except Exception as error:
                     self.fail_monitor(f'Foreground callback failed: {error}')
             self.callback = callback

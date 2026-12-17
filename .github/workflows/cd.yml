@@ -499,14 +499,21 @@ jobs:
         run: python -m pip install pyautogui pillow
       - name: Stage ARM focus harness from validation commit
         if: matrix.runner == 'windows-11-arm'
-        shell: bash
+        shell: python
         run: |
-          set -eo pipefail
-          mkdir "$RUNNER_TEMP/arm-focus"
-          git archive "$GITHUB_SHA:.github/scripts" smoke-native-package.py windows_gui_guard.py windows_desktop_input.py package_identity.py |
-            tar -xf - -C "$RUNNER_TEMP/arm-focus"
-          echo "ARM_SMOKE=$RUNNER_TEMP/arm-focus/smoke-native-package.py" >> "$GITHUB_ENV"
-          echo "TXS_ARM_DESKTOP_WAIT=1" >> "$GITHUB_ENV"
+          import os
+          import subprocess
+          from pathlib import Path
+
+          stage = Path(os.environ["RUNNER_TEMP"]) / "arm-focus"
+          stage.mkdir()
+          for name in ("smoke-native-package.py", "windows_gui_guard.py",
+                       "windows_desktop_input.py", "package_identity.py"):
+              ref = f"{os.environ['GITHUB_SHA']}:.github/scripts/{name}"
+              (stage / name).write_bytes(subprocess.check_output(["git", "show", ref]))
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              print(f"ARM_SMOKE={stage / 'smoke-native-package.py'}", file=env)
+              print("TXS_ARM_DESKTOP_WAIT=1", file=env)
       - name: Packaged OS keyboard and mouse tests
         env:
           BUILD_SHA: ${{ github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10' && 'd6e3a259b174171faf6d5976613bd66db82fb510' || github.sha }}

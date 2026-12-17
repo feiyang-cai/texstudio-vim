@@ -8,10 +8,14 @@ git diff --cached --quiet
 base=186611bcb2e942dd13d65bcfc64eafd7618938d2
 upstream=429bdae2e446c5cca42fcee3454965446a62c52c
 trusted=066c2c8c09e9995129efdc903d3480a8e9c72255
-[[ $(git rev-parse 'refs/tags/texstudio-vim-4.9.9-r1.1^{}') == "$base" ]]
+# Keep the prior fork release out of git describe while checking its exact identity.
+[[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]]
+git fetch --no-tags --unshallow origin "$GITHUB_SHA" \
+  refs/tags/texstudio-vim-4.9.9-r1.1:refs/validation/published-base
+[[ $(git rev-parse 'refs/validation/published-base^{}') == "$base" ]]
 git merge-base --is-ancestor 65de45c31bbc4da8e018842b8a25e6266be1372c "$base"
-git fetch --no-tags https://github.com/texstudio-org/texstudio.git refs/tags/4.9.10
-[[ $(git rev-parse 'FETCH_HEAD^{}') == "$upstream" ]]
+git fetch --no-tags https://github.com/texstudio-org/texstudio.git refs/tags/4.9.10:refs/tags/4.9.10
+[[ $(git rev-parse 'refs/tags/4.9.10^{}') == "$upstream" ]]
 auto=$(git merge-tree --write-tree "$base" "$upstream")
 [[ "$auto" == 1a9d92b2cf81d3edbe21e878c25410831e97583c ]]
 tree=$(
@@ -45,6 +49,12 @@ COMMIT
   git restore --source="$trusted" --staged --worktree -- .github
   git diff --exit-code "$trusted" -- .github
   git diff --exit-code "$fixture" -- . ':(exclude).github'
+  [[ $(git describe --tags --abbrev=0) == 4.9.10 ]]
+  (
+    cd .github
+    . scripts/get-version.sh
+    [[ "$GIT_VERSION" == 4.9.10-r1.1 && "$fixture" == "$GIT_HASH"* ]]
+  )
   printf 'Validation only. Source %s, tree %s, controls %s. No release authorization.\n' \
     "$fixture" "$tree" "$trusted" | tee -a "$GITHUB_STEP_SUMMARY"
 }

@@ -25,19 +25,36 @@ jobs:
       matrix:
         runner: [macos-15-intel, macos-15]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.runner == 'macos-15-intel' && 150 || 45 }}
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10' && '0' || '1' }}
+          fetch-depth: 1
           persist-credentials: false
       - name: Prepare pinned 4.9.10 validation source
         if: github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10'
         shell: bash
         run: bash .github/scripts/validate-4910.sh
+      - name: Intel dependencies
+        if: matrix.runner == 'macos-15-intel'
+        env:
+          HOST_TYPE: ${{ runner.environment }}
+        run: |
+          # The validation checkout restores master's .github, so use the harness commit.
+          git show "$GITHUB_SHA:.github/scripts/intel-deps.sh" > "$RUNNER_TEMP/intel-deps.sh"
+          bash "$RUNNER_TEMP/intel-deps.sh"
+      - name: Intel configure
+        if: matrix.runner == 'macos-15-intel'
+        run: >-
+          /usr/local/QtBase-6.12.0-Darwin/bin/qt-cmake -S . -B build-vim -G Ninja
+          -DCMAKE_DISABLE_FIND_PACKAGE_QuaZip-Qt6=ON -DCMAKE_DISABLE_FIND_PACKAGE_QuaZip=ON
+          -DCMAKE_BUILD_TYPE=Debug -DTEXSTUDIO_ENABLE_TESTS=ON
+          -DTEXSTUDIO_BUILD_ADWAITA=OFF -DTEXSTUDIO_ENABLE_CRASH_HANDLER=OFF
       - name: Dependencies
+        if: matrix.runner != 'macos-15-intel'
         run: brew install cmake ninja qt hunspell poppler pkg-config
       - name: Configure
+        if: matrix.runner != 'macos-15-intel'
         run: >-
           cmake -S . -B build-vim -G Ninja
           -DCMAKE_PREFIX_PATH="$(brew --prefix qt);$(brew --prefix hunspell)"
@@ -77,7 +94,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10' && '0' || '1' }}
+          fetch-depth: 1
           persist-credentials: false
       - name: Prepare pinned 4.9.10 validation source
         if: github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10'

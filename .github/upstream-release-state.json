@@ -7,10 +7,10 @@
     "fork_sha": "186611bcb2e942dd13d65bcfc64eafd7618938d2"
   },
   "prerelease": {
-    "upstream_tag": "4.9.9rc1",
-    "upstream_sha": "929e24d85d2cee396d3ea80e0273902cafef2924",
-    "published_at": "2026-10-16T08:23:04Z",
-    "fork_tag": "texstudio-vim-4.9.9rc1-r1.1",
-    "fork_sha": "cbbf179933adf0b106e40f7d4d48564eb97d8338"
+    "upstream_tag": "4.9.10alpha1",
+    "upstream_sha": "763f2c47a70a91398f1aeb245af8ae95d1c25975",
+    "published_at": "2026-11-07T20:00:21Z",
+    "fork_tag": "texstudio-vim-4.9.10alpha1-r1.1",
+    "fork_sha": "066c2c8c09e9995129efdc903d3480a8e9c72255"
   }
 }

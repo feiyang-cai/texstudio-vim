@@ -1,15 +1,8 @@
 name: CD
 on:
-  push:
-  pull_request:
-  schedule:
-    - cron: '43 14 * * *'
-  workflow_dispatch:
-    inputs:
-      stable_check:
-        description: Check stable upstream on the default branch
-        type: boolean
-        default: false
+  - push
+  - pull_request
+  - workflow_dispatch
 
 permissions:
   contents: read
@@ -24,50 +17,12 @@ env:
   OSX_QUAZIP_VERSION: 1.5
 
 jobs:
-  preflight:
-    runs-on: ubuntu-24.04
-    outputs:
-      build: ${{ steps.ready.outputs.build }}
-      tag: ${{ steps.check.outputs.tag }}
-    env:
-      STABLE: ${{ github.event_name == 'schedule' || inputs.stable_check == true }}
-    steps:
-      - if: env.STABLE == 'true'
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - id: check
-        if: env.STABLE == 'true'
-        run: |
-          test "$GITHUB_REF" = "refs/heads/${{ github.event.repository.default_branch }}"
-          python3 .github/scripts/stable-check.py
-      - id: ready
-        env:
-          TAG: ${{ steps.check.outputs.tag }}
-        run: |
-          if [[ "$STABLE" != true || -n "$TAG" ]]; then
-            echo build=yes >> "$GITHUB_OUTPUT"
-          fi
-
-  desktop:
-    needs: preflight
-    if: needs.preflight.outputs.tag != ''
-    uses: ./.github/workflows/vim-platforms.yml
-    with:
-      platform: all
-
   verify:
-    needs: preflight
-    if: needs.preflight.outputs.build == 'yes'
     uses: ./.github/workflows/ci.yml
 
   build-win10:
-    needs: preflight
-    if: needs.preflight.outputs.build == 'yes' && github.event_name != 'pull_request'
-    env:
-      STABLE_DRAFT_TAG: ${{ needs.preflight.outputs.tag }}
     name: win10 build (msys2)
+    if: github.event_name != 'pull_request'
     runs-on: windows-latest
     defaults:
       run:
@@ -231,7 +186,7 @@ jobs:
 
       - name: Upload release file(s)
         uses: actions/upload-artifact@v7
-        if: needs.preflight.outputs.tag != '' || (startsWith(github.ref, 'refs/tags/texstudio-vim-') && vars.UPSTREAM_RELEASE_PUBLICATION_ENABLED == 'true')
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && vars.UPSTREAM_RELEASE_PUBLICATION_ENABLED == 'true'
         with:
           if-no-files-found: error
           name: release-win
@@ -244,11 +199,8 @@ jobs:
   ###################################
 
   build-win10-arm:
-    needs: preflight
-    if: needs.preflight.outputs.build == 'yes' && github.event_name != 'pull_request'
-    env:
-      STABLE_DRAFT_TAG: ${{ needs.preflight.outputs.tag }}
     name: win10 build (msys2,arm)
+    if: github.event_name != 'pull_request'
     runs-on: windows-11-arm
     defaults:
       run:
@@ -413,7 +365,7 @@ jobs:
 
       - name: Upload release file(s)
         uses: actions/upload-artifact@v7
-        if: needs.preflight.outputs.tag != '' || (startsWith(github.ref, 'refs/tags/texstudio-vim-') && vars.UPSTREAM_RELEASE_PUBLICATION_ENABLED == 'true')
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && vars.UPSTREAM_RELEASE_PUBLICATION_ENABLED == 'true'
         with:
           if-no-files-found: error
           name: release-win-arm
@@ -426,11 +378,8 @@ jobs:
   ###################################
 
   build-linux-release:
-    needs: preflight
-    if: needs.preflight.outputs.build == 'yes' && github.event_name != 'pull_request'
-    env:
-      STABLE_DRAFT_TAG: ${{ needs.preflight.outputs.tag }}
     name: linux appimage
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -482,7 +431,7 @@ jobs:
 
       - name: Upload release file(s)
         uses: actions/upload-artifact@v7
-        if: needs.preflight.outputs.tag != '' || (startsWith(github.ref, 'refs/tags/texstudio-vim-') && vars.UPSTREAM_RELEASE_PUBLICATION_ENABLED == 'true')
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && vars.UPSTREAM_RELEASE_PUBLICATION_ENABLED == 'true'
         with:
           if-no-files-found: error
           name: release-linux
@@ -579,11 +528,8 @@ jobs:
   ############################
 
   macosx:
-    needs: preflight
-    if: needs.preflight.outputs.build == 'yes'
-    env:
-      STABLE_DRAFT_TAG: ${{ needs.preflight.outputs.tag }}
     name: Mac OS X
+    if: true
     runs-on: macos-15-intel
 
     steps:
@@ -676,18 +622,15 @@ jobs:
 
       - name: Upload release file(s)
         uses: actions/upload-artifact@v7
-        if: needs.preflight.outputs.tag != '' || (startsWith(github.ref, 'refs/tags/texstudio-vim-') && vars.UPSTREAM_RELEASE_PUBLICATION_ENABLED == 'true')
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && vars.UPSTREAM_RELEASE_PUBLICATION_ENABLED == 'true'
         with:
           if-no-files-found: error
           name: release-osx
           path: texstudio-vim-${{ steps.package.outputs.GIT_VERSION }}-osx.zip
 
   macosxM1:
-    needs: preflight
-    if: needs.preflight.outputs.build == 'yes'
-    env:
-      STABLE_DRAFT_TAG: ${{ needs.preflight.outputs.tag }}
     name: Mac OS X (M1)
+    if: true
     runs-on: macos-15
 
     steps:
@@ -782,7 +725,7 @@ jobs:
 
       - name: Upload release file(s)
         uses: actions/upload-artifact@v7
-        if: needs.preflight.outputs.tag != '' || (startsWith(github.ref, 'refs/tags/texstudio-vim-') && vars.UPSTREAM_RELEASE_PUBLICATION_ENABLED == 'true')
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && vars.UPSTREAM_RELEASE_PUBLICATION_ENABLED == 'true'
         with:
           if-no-files-found: error
           name: release-osx-m1
@@ -827,42 +770,3 @@ jobs:
         uses: GeekyEggo/delete-artifact@v6
         with:
           name: release-*
-
-  stable-draft:
-    needs: [preflight, desktop, verify, build-win10, build-win10-arm, build-linux-release, macosx, macosxM1, native-package-smoke, appimage-smoke]
-    if: success() && needs.preflight.outputs.tag != '' && vars.STABLE_DRAFT_ENABLED == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    permissions:
-      contents: write
-    runs-on: ubuntu-24.04
-    concurrency: stable-draft
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: release-*
-          merge-multiple: true
-          path: payload
-      - name: Stage validated binaries without publishing
-        working-directory: payload
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.preflight.outputs.tag }}
-        run: |
-          set -euo pipefail
-          repo="$GITHUB_REPOSITORY"
-          test "$(gh api "repos/$repo/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
-          existing=$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[].tag_name')
-          if grep -Fxq "$TAG" <<< "$existing"; then
-            echo "Leaving existing release untouched"
-            exit 0
-          fi
-          test -z "$(gh api "repos/$repo/git/matching-refs/tags/$TAG" --jq '.[].ref')"
-          files=()
-          for suffix in win-qt6.exe win-portable-qt6.zip win-arm-qt6.exe win-arm-portable-qt6.zip x86_64.AppImage osx.zip osx-m1.zip; do
-            file="$TAG-$suffix"
-            test -f "$file" && test -s "$file" && test ! -L "$file" || exit 1
-            files+=("$file")
-          done
-          sha256sum "${files[@]}" > hashes.txt
-          gh release create "$TAG" --repo "$repo" --draft --target "$GITHUB_SHA" --title "$TAG" \
-            --notes "Review unsigned builds from $GITHUB_SERVER_URL/$repo/actions/runs/$GITHUB_RUN_ID at $GITHUB_SHA before publication." \
-            "${files[@]}" hashes.txt

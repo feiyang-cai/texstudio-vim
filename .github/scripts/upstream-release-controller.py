@@ -29,7 +29,6 @@ PROTECTED_PATHS = {
     '.github/workflows/publish-verified-tag.yml',
     '.github/workflows/upstream-release-sync.yml',
     '.github/scripts/detect-upstream-releases.py',
-    '.github/scripts/stable-check.py',
     '.github/scripts/upstream-release-controller.py',
     '.github/scripts/get-version.sh',
     '.github/scripts/read-release-request.py',
@@ -785,8 +784,71 @@ def publish_progress(run, baseline):
     print(f'Recorded {kind} progress through upstream {upstream_tag}')
 
 
+def diagnose_inputs(marker, baseline):
+    """Inspect a stable merge without checking out or running proposed code."""
+    kind, tag, upstream, base = marker
+    state = json.loads(Path('.github/upstream-release-state.json').read_text())[kind]
+    if base != state['fork_sha'] or resolve_upstream_tag(tag) != upstream:
+        raise RuntimeError('Stale published base or upstream pin')
+    release = api('GET', f'/repos/{UPSTREAM}/releases/tags/{tag}')
+    if (release['draft'] or release['prerelease'] or not release['published_at']
+            or release['tag_name'] != tag):
+        raise RuntimeError('Expected a published stable release')
+    print(f'{tag} published fork {base} upstream {upstream}', flush=True)
+    subprocess.run(['git', 'merge-base', '--is-ancestor', baseline['commit'], base], check=True)
+    subprocess.run(['git', 'fetch', '--no-tags', f'https://github.com/{UPSTREAM}.git',
+                    f'refs/tags/{tag}'], check=True)
+    if subprocess.check_output(['git', 'rev-parse', 'FETCH_HEAD^{}'], text=True).strip() != upstream:
+        raise RuntimeError('Tag moved during fetch')
+    merged = subprocess.run(['git', 'merge-tree', '--write-tree', base, upstream],
+                            capture_output=True)
+    if merged.returncode == 1:
+        print('Automatic merge conflicts require human review')
+        return
+    merged.check_returncode()
+    tree = merged.stdout.strip().decode('ascii')
+    if not re.fullmatch('[0-9a-f]{40}', tree):
+        raise RuntimeError('Invalid merge tree')
+    paths = subprocess.check_output(['git', 'diff', '--no-renames', '--name-only', '-z',
+                                     base, tree]).split(b'\0')
+    protected = changed_release_controls([{'filename': os.fsdecode(p)} for p in paths if p])
+    print(f'Automatic tree {tree} protected paths {ascii(protected)}')
+    try:
+        verify_candidate_whitespace(base, tree)
+    except RuntimeError:
+        print('Automatic merge fails whitespace validation. Inspect git diff --check with cr-at-eol.')
+
+
+def diagnose_syncs():
+    baseline = json.loads(Path('.github/approved-vim-baseline.json').read_text())
+    failures = []
+    for pr in list_all(f'/repos/{repository}/pulls?state=open'):
+        marker = marker_from(pr.get('body'))
+        if (not marker or marker[0] != 'stable' or pr['base']['ref'] != baseline['branch']
+                or (pr['head'].get('repo') or {}).get('full_name') != repository
+                or not pr['head']['ref'].startswith('copilot/')):
+            continue
+        print(f"Inspecting PR #{pr['number']} at {pr['head']['sha']}", flush=True)
+        try:
+            head = pr['head']['sha']
+            commit = api('GET', f'/repos/{repository}/commits/{head}')
+            parents = [item['sha'] for item in commit['parents']]
+            if not candidate_is_pinned_merge([head, *parents], head, marker[3], marker[2]):
+                print(f'Expected parents {marker[3]} then {marker[2]}, found {parents}')
+            diagnose_inputs(marker, baseline)
+            validate_sync_metadata(pr, baseline)
+            print('Candidate metadata and source checks passed. Testing and reviews still required.')
+        except (RuntimeError, OSError, subprocess.CalledProcessError) as error:
+            failures.append(pr['number'])
+            print(f'Candidate diagnostic failed {ascii(str(error))}')
+    if failures:
+        raise RuntimeError(f'Stable sync diagnostics failed for PRs {failures}')
+
+
 def main():
     action = os.environ['CONTROLLER_ACTION']
+    if action == 'diagnose':
+        return diagnose_syncs()
     if action == 'pending':
         policy = json.loads(Path('.github/upstream-release-policy.json').read_text())
         if not policy['dry_run'] and not publication_enabled(policy):

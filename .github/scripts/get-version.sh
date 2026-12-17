@@ -15,9 +15,7 @@ echo "GIT_DATE = ${GIT_DATE}"
 
 # Tagged builds use their triggering tag. Branch builds follow the nearest
 # merged release tag and the source Vim revision.
-if [ -n "${STABLE_DRAFT_TAG:-}" ]; then
-    RELEASE_TAG=$STABLE_DRAFT_TAG
-elif [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
     RELEASE_TAG=${GITHUB_REF_NAME}
 else
     RELEASE_TAG=$(git describe --tags --abbrev=0 2>/dev/null || true)

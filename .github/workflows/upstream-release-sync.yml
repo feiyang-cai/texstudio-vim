@@ -18,6 +18,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  diagnose:
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Inspect stable inputs and candidate source without promotion
+        env:
+          CONTROLLER_ACTION: diagnose
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/upstream-release-controller.py
+
   reevaluate:
     if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04

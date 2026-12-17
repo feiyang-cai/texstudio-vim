@@ -29,6 +29,7 @@ PROTECTED_PATHS = {
     '.github/workflows/publish-verified-tag.yml',
     '.github/workflows/upstream-release-sync.yml',
     '.github/scripts/detect-upstream-releases.py',
+    '.github/scripts/stable-check.py',
     '.github/scripts/upstream-release-controller.py',
     '.github/scripts/get-version.sh',
     '.github/scripts/read-release-request.py',

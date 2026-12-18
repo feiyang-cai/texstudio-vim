@@ -32,6 +32,8 @@ jobs:
     outputs:
       run_id: ${{ steps.build.outputs.run_id }}
       sha: ${{ steps.build.outputs.sha }}
+      package_sha: ${{ steps.build.outputs.package_sha }}
+      ids: ${{ steps.build.outputs.ids }}
     steps:
       - uses: actions/checkout@v7
       - id: build
@@ -65,7 +67,8 @@ jobs:
           python-version: '3.12'
       - uses: actions/download-artifact@v8
         with:
-          name: ${{ matrix.artifact }}
+          artifact-ids: ${{ fromJSON(needs.select.outputs.ids)[matrix.artifact] }}
+          merge-multiple: true
           path: native-package
           run-id: ${{ needs.select.outputs.run_id }}
           github-token: ${{ github.token }}
@@ -77,7 +80,7 @@ jobs:
         run: python -m pip install pyautogui pillow
       - name: Packaged OS keyboard and mouse tests
         env:
-          BUILD_SHA: ${{ needs.select.outputs.sha }}
+          BUILD_SHA: ${{ needs.select.outputs.package_sha }}
         run: python .github/scripts/smoke-native-package.py
       - name: Save GUI diagnostics
         if: always()
@@ -111,7 +114,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: texstudio-linux
+          artifact-ids: ${{ fromJSON(needs.select.outputs.ids)['texstudio-linux'] }}
+          merge-multiple: true
           path: appimage
           run-id: ${{ needs.select.outputs.run_id }}
           github-token: ${{ github.token }}
@@ -119,7 +123,7 @@ jobs:
         env:
           SMOKE_NAME: ${{ matrix.name }}
           SMOKE_IMAGE: ${{ matrix.image }}
-          BUILD_SHA: ${{ needs.select.outputs.sha }}
+          BUILD_SHA: ${{ needs.select.outputs.package_sha }}
         run: >-
           docker run --rm --volume "$PWD:/work" --workdir /work
           --env SMOKE_NAME --env BUILD_SHA "$SMOKE_IMAGE"

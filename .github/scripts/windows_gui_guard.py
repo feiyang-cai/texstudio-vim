@@ -123,7 +123,8 @@ class WindowsFocusGuard:
         self.foreground_events = []
         self.output = Path(output)
         self.ready, self.stopped = threading.Event(), threading.Event()
-        self.drain = threading.Event()
+        self.ack_condition = threading.Condition()
+        self.ack_nonce = 0
         self.fence_lock = threading.Lock()
         self.fence_nonce = 0
         self.test_pause = None
@@ -173,8 +174,7 @@ class WindowsFocusGuard:
             @callback_type
             def callback(_hook, _event, window, _object, _child, _thread, _time):
                 try:
-                    if fence_event_matches(self.sentinel, self.fence_nonce, window, _event, _object, _child):
-                        self.drain.set()
+                    if self._acknowledge(window, _event, _object, _child):
                         return
                     if _event != 3:
                         return
@@ -229,6 +229,16 @@ class WindowsFocusGuard:
         self.flush()
         self.state.check(self.owner())
 
+    def _acknowledge(self, window, event, object_id, child):
+        if event != 0x800C:
+            return False
+        with self.ack_condition:
+            if not fence_event_matches(self.sentinel, self.fence_nonce, window, event, object_id, child):
+                return False
+            self.ack_nonce = child
+            self.ack_condition.notify_all()
+            return True
+
     def fence(self):
         """Fence the ordered WinEvent stream, even when a focus fault is latched.
 
@@ -240,7 +250,6 @@ class WindowsFocusGuard:
         with self.fence_lock:
             if self.monitor_fault:
                 raise GuardError(self.monitor_fault)
-            self.drain.clear()
             api = ctypes.WinDLL('user32', use_last_error=True)
             api.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_size_t,
                                                ctypes.c_void_p, wintypes.UINT, wintypes.UINT,
@@ -255,10 +264,18 @@ class WindowsFocusGuard:
             if not success or item < 0:
                 self.fail_monitor('Foreground fence could not update its private sentinel')
                 raise GuardError(self.monitor_fault)
-            self.fence_nonce = item + 1  # List box accessibility children are 1-based.
+            # Never hold the callback lock across a cross-thread Windows call.
+            nonce = item + 1  # List box accessibility children are 1-based.
+            with self.ack_condition:
+                if nonce <= self.fence_nonce or nonce > 0x7fffffff:
+                    self.fail_monitor('Foreground fence child ID was reused or invalid')
+                    raise GuardError(self.monitor_fault)
+                self.fence_nonce = nonce
             api.NotifyWinEvent.argtypes = [wintypes.DWORD, wintypes.HWND, wintypes.LONG, wintypes.LONG]
             api.NotifyWinEvent(0x800C, self.sentinel, -4, self.fence_nonce)
-            if not self.drain.wait(5):
+            with self.ack_condition:
+                acknowledged = self.ack_condition.wait_for(lambda: self.ack_nonce == nonce, timeout=5)
+            if not acknowledged:
                 self.fail_monitor('Foreground monitor did not acknowledge its WinEvent fence')
                 raise GuardError('Foreground monitor did not acknowledge its WinEvent fence')
             if self.monitor_fault:

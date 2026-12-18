@@ -237,6 +237,54 @@ class NativeDiagnosticsTests(unittest.TestCase):
 
 
 class FenceTests(unittest.TestCase):
+    def run_fence(self, notify, item=1):
+        guard = object.__new__(WindowsFocusGuard)
+        guard.state = FocusState(42)
+        guard.state.armed = True
+        guard.monitor_fault = None
+        guard.sentinel = 100
+        guard.fence_lock = threading.Lock()
+        guard.ack_condition = threading.Condition()
+        guard.fence_nonce = guard.ack_nonce = 1
+        self.guard = guard
+        api = Mock()
+
+        def delayed(*args):
+            # Prior callback arrives inside LB_ADDSTRING on the next fence.
+            self.assertTrue(guard._acknowledge(100, 0x800C, -4, 1))
+            args[-1]._obj.value = item
+            return 1
+
+        api.SendMessageTimeoutW.side_effect = delayed
+        api.NotifyWinEvent.side_effect = lambda *args: notify(guard)
+        with patch.object(ctypes, 'WinDLL', create=True, return_value=api):
+            guard.flush()
+
+    def test_duplicate_during_add_cannot_release_next_fence(self):
+        with self.assertRaisesRegex(GuardError, 'did not acknowledge'):
+            self.run_fence(lambda g: g._acknowledge(100, 0x800C, -4, 1))
+        self.assertEqual(self.guard.ack_nonce, 1)
+        self.assertTrue(self.guard.monitor_fault)
+
+    def test_exact_ack_before_wait(self):
+        def notify(g):
+            self.assertFalse(g._acknowledge(100, 0x800C, -4, 3))
+            self.assertTrue(g._acknowledge(100, 0x800C, -4, 2))
+            self.assertFalse(g._acknowledge(100, 0x800C, -4, 1))
+        self.run_fence(notify)
+        self.assertEqual(self.guard.ack_nonce, 2)
+
+    def test_reused_child_fails(self):
+        with self.assertRaisesRegex(GuardError, 'reused'):
+            self.run_fence(lambda g: self.fail('unexpected notification'), item=0)
+
+    def test_focus_fault_survives_exact_ack(self):
+        def notify(g):
+            g.state.event(99)
+            g._acknowledge(100, 0x800C, -4, 2)
+        with self.assertRaisesRegex(GuardError, 'Desktop focus changed'):
+            self.run_fence(notify)
+
     def test_current_unique_fence(self):
         self.assertTrue(fence_event_matches(100, 2, 100, 0x800C, -4, 2))
 

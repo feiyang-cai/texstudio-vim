@@ -30,7 +30,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10' && '1' || '0' }}
+          persist-credentials: false
+      - name: Prepare pinned 4.9.10 validation source
+        if: github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10'
+        shell: bash
+        run: bash .github/scripts/validate-4910.sh
       - uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
@@ -51,6 +56,7 @@ jobs:
           pacman -U --noconfirm *.pkg.tar.zst
 
       - name: Fetch tag annotations
+        if: github.event_name != 'push' || github.ref != 'refs/heads/validation/texstudio-4.9.10'
         run: git fetch --tags --force
 
       - name: Configure
@@ -89,6 +95,7 @@ jobs:
           echo "GIT_VERSION=${GIT_VERSION}">> $GITHUB_OUTPUT
 
       - name: Detect if codesign
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-')
         run: |
           # Nonexistent context property evaluates to an empty string.
           # https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/contexts#about-contexts
@@ -107,7 +114,7 @@ jobs:
 
       - name: Codesign binary
         id: sign_binary
-        if: env.IF_CODESIGN == 'true'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true'
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: "${{ secrets.SIGNPATH_API_TOKEN }}"
@@ -124,7 +131,7 @@ jobs:
 
       - name: use signed binary
         id: use_signed_binary
-        if: env.IF_CODESIGN == 'true'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true'
         run: |
           mv signed-artifacts/texstudio.exe build/texstudio.exe
 
@@ -155,7 +162,7 @@ jobs:
 
       - name: Codesign
         id: sign
-        if: env.IF_CODESIGN == 'true'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true'
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: "${{ secrets.SIGNPATH_API_TOKEN }}"
@@ -172,13 +179,13 @@ jobs:
 
       - name: copy signed installer
         id: copy_signed_binary
-        if: env.IF_CODESIGN == 'true'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true'
         run: |
           cp signed-artifacts/texstudio-vim-win-qt6-${{ steps.package.outputs.VERSION_NAME }}.exe texstudio-vim-${{ steps.package.outputs.GIT_VERSION }}-win-qt6-signed.exe
 
       - name: Upload signed installer to GitHub Artifacts
         id: upload-artifact-signed
-        if: env.IF_CODESIGN == 'true' && github.event_name != 'pull_request'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: texstudio-vim-win-qt6-signed-exe
@@ -208,7 +215,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10' && '1' || '0' }}
+          persist-credentials: false
+      - name: Prepare pinned 4.9.10 validation source
+        if: github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10'
+        shell: bash
+        run: bash .github/scripts/validate-4910.sh
       - uses: msys2/setup-msys2@v2
         with:
           msystem: CLANGARM64
@@ -230,6 +242,7 @@ jobs:
           pacman -U --noconfirm *.pkg.tar.zst
 
       - name: Fetch tag annotations
+        if: github.event_name != 'push' || github.ref != 'refs/heads/validation/texstudio-4.9.10'
         run: git fetch --tags --force
 
       - name: Configure
@@ -268,6 +281,7 @@ jobs:
           echo "GIT_VERSION=${GIT_VERSION}">> $GITHUB_OUTPUT
 
       - name: Detect if codesign
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-')
         run: |
           # Nonexistent context property evaluates to an empty string.
           # https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/contexts#about-contexts
@@ -286,7 +300,7 @@ jobs:
 
       - name: Codesign binary
         id: sign_binary
-        if: env.IF_CODESIGN == 'true'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true'
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: "${{ secrets.SIGNPATH_API_TOKEN }}"
@@ -303,7 +317,7 @@ jobs:
 
       - name: use signed binary
         id: use_signed_binary
-        if: env.IF_CODESIGN == 'true'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true'
         run: |
           mv signed-artifacts/texstudio.exe build/texstudio.exe
 
@@ -334,7 +348,7 @@ jobs:
 
       - name: Codesign
         id: sign
-        if: env.IF_CODESIGN == 'true'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true'
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: "${{ secrets.SIGNPATH_API_TOKEN }}"
@@ -351,13 +365,13 @@ jobs:
 
       - name: copy signed installer
         id: copy_signed_binary
-        if: env.IF_CODESIGN == 'true'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true'
         run: |
           cp signed-artifacts/texstudio-vim-win-qt6-${{ steps.package.outputs.VERSION_NAME }}.exe texstudio-vim-${{ steps.package.outputs.GIT_VERSION }}-win-arm-qt6-signed.exe
 
       - name: Upload signed installer to GitHub Artifacts
         id: upload-artifact-signed
-        if: env.IF_CODESIGN == 'true' && github.event_name != 'pull_request'
+        if: startsWith(github.ref, 'refs/tags/texstudio-vim-') && env.IF_CODESIGN == 'true' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: texstudio-vim-win-arm-qt6-signed-exe
@@ -385,9 +399,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10' && '1' || '0' }}
+          persist-credentials: false
+      - name: Prepare pinned 4.9.10 validation source
+        if: github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10'
+        shell: bash
+        run: bash .github/scripts/validate-4910.sh
 
       - name: Fetch tag annotations
+        if: github.event_name != 'push' || github.ref != 'refs/heads/validation/texstudio-4.9.10'
         run: git fetch --tags --force
 
       - name: Updates
@@ -457,6 +477,13 @@ jobs:
             artifact: texstudio-vim-osx-m1
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Prepare pinned 4.9.10 validation source
+        if: github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10'
+        shell: bash
+        run: bash .github/scripts/validate-4910.sh
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -470,10 +497,27 @@ jobs:
         run: .github/scripts/prepare-windows-gui.ps1
       - name: Desktop input dependencies
         run: python -m pip install pyautogui pillow
+      - name: Stage ARM focus harness from validation commit
+        if: matrix.runner == 'windows-11-arm'
+        shell: python
+        run: |
+          import os
+          import subprocess
+          from pathlib import Path
+
+          stage = Path(os.environ["RUNNER_TEMP"]) / "arm-focus"
+          stage.mkdir()
+          for name in ("smoke-native-package.py", "windows_gui_guard.py",
+                       "windows_desktop_input.py", "package_identity.py"):
+              ref = f"{os.environ['GITHUB_SHA']}:.github/scripts/{name}"
+              (stage / name).write_bytes(subprocess.check_output(["git", "show", ref]))
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              print(f"ARM_SMOKE={stage / 'smoke-native-package.py'}", file=env)
+              print("TXS_ARM_DESKTOP_WAIT=1", file=env)
       - name: Packaged OS keyboard and mouse tests
         env:
-          BUILD_SHA: ${{ github.sha }}
-        run: python .github/scripts/smoke-native-package.py
+          BUILD_SHA: ${{ github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10' && 'd6e3a259b174171faf6d5976613bd66db82fb510' || github.sha }}
+        run: python "${{ env.ARM_SMOKE || '.github/scripts/smoke-native-package.py' }}"
       - name: Save GUI diagnostics
         if: always()
         uses: actions/upload-artifact@v7
@@ -504,6 +548,13 @@ jobs:
             image: fedora:43
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Prepare pinned 4.9.10 validation source
+        if: github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10'
+        shell: bash
+        run: bash .github/scripts/validate-4910.sh
       - uses: actions/download-artifact@v8
         with:
           name: texstudio-linux
@@ -512,7 +563,7 @@ jobs:
         env:
           SMOKE_NAME: ${{ matrix.name }}
           SMOKE_IMAGE: ${{ matrix.image }}
-          BUILD_SHA: ${{ github.sha }}
+          BUILD_SHA: ${{ github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10' && 'd6e3a259b174171faf6d5976613bd66db82fb510' || github.sha }}
         run: >-
           docker run --rm --volume "$PWD:/work" --workdir /work
           --env SMOKE_NAME --env BUILD_SHA "$SMOKE_IMAGE"
@@ -536,36 +587,24 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10' && '1' || '0' }}
+          persist-credentials: false
+      - name: Prepare pinned 4.9.10 validation source
+        if: github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10'
+        shell: bash
+        run: bash .github/scripts/validate-4910.sh
 
       - name: Fetch tag annotations
+        if: github.event_name != 'push' || github.ref != 'refs/heads/validation/texstudio-4.9.10'
         run: git fetch --tags --force
 
       - name: Install Dependencies
+        env:
+          HOST_TYPE: ${{ runner.environment }}
         run: |
-          wget https://github.com/sunderme/homebrew-qt6-modules/releases/download/${{ env.OSX_QT_VERSION }}/QtBase-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          sudo tar xvf ./QtBase-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz -C /usr/local
-          rm QtBase-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          wget https://github.com/sunderme/homebrew-qt6-modules/releases/download/${{ env.OSX_QT_VERSION }}/QtSvg-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          sudo tar xvf ./QtSvg-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz -C /usr/local/QtBase-${{ env.OSX_QT_VERSION }}-Darwin --strip-components=1
-          rm QtSvg-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          wget https://github.com/sunderme/homebrew-qt6-modules/releases/download/${{ env.OSX_QT_VERSION }}/Qt5Compat-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          sudo tar xvf ./Qt5Compat-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz -C /usr/local/QtBase-${{ env.OSX_QT_VERSION }}-Darwin --strip-components=1
-          rm Qt5Compat-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          wget https://github.com/sunderme/homebrew-qt6-modules/releases/download/${{ env.OSX_QT_VERSION }}/QtTools-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          sudo tar xvf ./QtTools-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz -C /usr/local/QtBase-${{ env.OSX_QT_VERSION }}-Darwin --strip-components=1
-          rm QtTools-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          wget https://github.com/sunderme/homebrew-qt6-modules/releases/download/${{ env.OSX_QT_VERSION }}/QtDeclarative-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          sudo tar xvf ./QtDeclarative-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz -C /usr/local/QtBase-${{ env.OSX_QT_VERSION }}-Darwin --strip-components=1
-          rm QtDeclarative-${{ env.OSX_QT_VERSION }}-Darwin.tar.xz
-          wget https://github.com/sunderme/homebrew-qt6-modules/releases/download/${{ env.OSX_QT_VERSION }}/poppler-${{ env.OSX_POPPLER_VERSION }}-Darwin.tar.xz
-          sudo tar xvf ./poppler-${{ env.OSX_POPPLER_VERSION}}-Darwin.tar.xz -C /usr/local --strip-components=1
-          rm poppler-${{ env.OSX_POPPLER_VERSION }}-Darwin.tar.xz
-          wget https://github.com/sunderme/homebrew-qt6-modules/releases/download/${{ env.OSX_QT_VERSION }}/QuaZip-${{ env.OSX_QUAZIP_VERSION }}-Darwin.tar.xz
-          sudo tar xvf ./QuaZip-${{ env.OSX_QUAZIP_VERSION }}-Darwin.tar.xz -C /usr/local --strip-components=1
-          rm QuaZip-${{ env.OSX_QUAZIP_VERSION }}-Darwin.tar.xz
-          brew install --quiet cairo fontconfig freetype gettext jpeg libpng libtiff little-cms2 openjpeg
-          brew install --quiet ninja pkg-config
+          # The validation checkout restores master's .github, so use the harness commit.
+          git show "$GITHUB_SHA:.github/scripts/intel-deps.sh" > "$RUNNER_TEMP/intel-deps.sh"
+          bash "$RUNNER_TEMP/intel-deps.sh"
 
       - name: Configure
         run: |
@@ -637,9 +676,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10' && '1' || '0' }}
+          persist-credentials: false
+      - name: Prepare pinned 4.9.10 validation source
+        if: github.event_name == 'push' && github.ref == 'refs/heads/validation/texstudio-4.9.10'
+        shell: bash
+        run: bash .github/scripts/validate-4910.sh
 
       - name: Fetch tag annotations
+        if: github.event_name != 'push' || github.ref != 'refs/heads/validation/texstudio-4.9.10'
         run: git fetch --tags --force
 
       - name: Install Dependencies

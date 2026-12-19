@@ -395,8 +395,17 @@ jobs:
         d5b5608c7c7ab80c25677275cd887d31e258a49ae24e08238aa96b983278b897  $qt
         a20b3b91252f89f108e3bd5dd0a2aed5e15465e64372819704928792b9992afa  $qt.sig
         HASHES
+        keydir=$(pacman-conf --config=/etc/pacman.conf gpgdir)
+        [[ -n "$keydir" && -r "$keydir/pubring.gpg" && -r "$keydir/trustdb.gpg" ]]
+        signer=5F944B027F7FE2091985AA2EFA11531AA0AA7F57
         for file in "$core" "$qt" ; do
-          pacman-key --verify "$file.sig" "$file"
+          status=$(gpg --homedir "$keydir" --batch --no-auto-key-retrieve --no-auto-check-trustdb --status-fd 1 --verify "$file.sig" "$file")
+          awk -v signer="$signer" '
+            $1 == "[GNUPG:]" && $2 == "VALIDSIG" {valid++; if ($3 != signer) bad++}
+            $1 == "[GNUPG:]" && $2 ~ /^TRUST_/ {trust++; if ($2 !~ /^TRUST_(FULLY|ULTIMATE)$/) bad++}
+            $1 == "[GNUPG:]" && $2 ~ /^(BADSIG|ERRSIG|EXPSIG|EXPKEYSIG|REVKEYSIG|KEYREVOKED|KEYEXPIRED|SIGEXPIRED|NO_PUBKEY|FAILURE|ERROR)$/ {bad++}
+            END {exit (valid != 1 || trust != 1 || bad != 0)}' <<< "$status"
+          echo "Verified $file with trusted MSYS2 signer $signer"
         done
         awk '/^[[:space:]]*LocalFileSigLevel[[:space:]]*=/ {
           count++

@@ -948,8 +948,71 @@ jobs:
       if: runner.os == 'Windows'
     - name: Desktop input dependencies
       run: python -m pip install pyautogui pillow
+    - name: Require clear Windows ARM desktop before the focus probe
+      shell: python
+      run: |
+        import ctypes, os, sys, re, time
+        from ctypes import wintypes as W
+        from pathlib import Path
+        sys.path.insert(0, str(Path(os.environ['SMOKE_FILE']).parent))
+        from windows_gui_guard import GuardError, wait_for_desktop, _owner_image
+
+        def observe(api, describe=_owner_image):
+            def pid(hwnd):
+                owner = W.DWORD()
+                if hwnd:
+                    api.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+                return owner.value
+
+            shell = pid(api.GetShellWindow())
+            foreground = api.GetForegroundWindow()
+            # #26 creates the probe at (50,50) with width 300 and caption offset 12.
+            hit = api.WindowFromPoint(W.POINT(200, 62))
+            for hwnd in (hit, foreground):
+                owner = pid(hwnd)
+                name = ctypes.create_unicode_buffer(128)
+                if (not shell or not owner or owner != shell or
+                        not api.GetClassNameW(hwnd, name, len(name)) or
+                        not api.GetClassNameW(api.GetAncestor(hwnd, 2), name, len(name)) or
+                        name.value not in ('Progman', 'WorkerW')):
+                    image = describe(api, hwnd, owner).get('image', '')
+                    return image if re.fullmatch(r'[a-zA-Z0-9_. -]{1,100}\.exe', image, re.I) else 'unknown'
+            return None if foreground == api.GetForegroundWindow() else 'unstable'
+
+        def ready(sample, **timing):
+            last = 'unknown'
+            clock = timing.get('clock', time.monotonic)
+            clear_since = None
+            def poll():
+                nonlocal last, clear_since
+                blocked = sample()
+                if blocked is not None:
+                    clear_since = None
+                    last = blocked
+                    return None
+                if clear_since is None:
+                    clear_since = clock()
+                return 'desktop'
+            try:
+                wait_for_desktop(poll, **timing)
+                if clock() - clear_since < 15:
+                    timing.get('sleep', time.sleep)(.25)
+                    if poll() is None or clock() - clear_since < 15:
+                        raise GuardError('Desktop changed during final readiness check')
+            except GuardError as error:
+                raise GuardError(f'ARM desktop not clear for 15s within 150s. Last obstruction: {last}. No probe or input started.') from error
+
+        if __name__ == '__main__':
+            api = ctypes.WinDLL('user32', use_last_error=True)
+            api.GetForegroundWindow.restype = api.GetShellWindow.restype = W.HWND
+            api.WindowFromPoint.argtypes, api.WindowFromPoint.restype = [W.POINT], W.HWND
+            api.GetWindowThreadProcessId.argtypes = [W.HWND, ctypes.POINTER(W.DWORD)]
+            api.GetAncestor.argtypes, api.GetAncestor.restype = [W.HWND, W.UINT], W.HWND
+            api.GetClassNameW.argtypes = [W.HWND, W.LPWSTR, ctypes.c_int]
+            ready(lambda: observe(api))
     - name: Packaged OS keyboard and mouse tests
       env:
+        TXS_ARM_DESKTOP_WAIT: "1"
         BUILD_SHA: 6f0fd866618b2a0ef3506306fea970c8305639dd
       run: python "${{ env.SMOKE_FILE || '.github/scripts/smoke-native-package.py' }}"
     - name: Save GUI diagnostics

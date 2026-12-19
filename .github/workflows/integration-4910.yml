@@ -336,35 +336,79 @@ jobs:
         \ HEAD)\" == \"$M\" && \"$(git describe --tags --abbrev=0)\" == 4.9.10 ]]\ngit diff --exit-code HEAD\n(\n cd .github\n . scripts/get-version.sh\n [[ \"$GIT_VERSION\" == 4.9.10-r1.1 && -n \"$GIT_HASH\"\
         \ && \"$M\" == \"$GIT_HASH\"* ]]\n)\nprintf 'Verified integration %s tree %s source %s\\n' \"$M\" \"$I\" \"$H\" >> \"$GITHUB_STEP_SUMMARY\"\n"
       id: pinned
-    - uses: msys2/setup-msys2@v2
+    - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e
       with:
         msystem: CLANGARM64
-        update: true
-        install: 'git make mingw-w64-clang-aarch64-cmake mingw-w64-clang-aarch64-toolchain mingw-w64-clang-aarch64-ninja
-
-          mingw-w64-clang-aarch64-qt6-base mingw-w64-clang-aarch64-qt6-declarative
-
-          mingw-w64-clang-aarch64-qt6-tools
-
-          mingw-w64-clang-aarch64-qt6-svg
-
-          mingw-w64-clang-x86_64-nsis
-
-          mingw-w64-clang-aarch64-quazip-qt6
-
-          mingw-w64-clang-aarch64-hunspell mingw-w64-clang-aarch64-qt6-translations
-
-          mingw-w64-clang-aarch64-python-mingw-ldd zip unzip
-
-          '
-    - name: Install special poppler pkg
-      run: 'wget https://github.com/sunderme/homebrew-qt6-modules/releases/download/${{ env.OSX_QT_VERSION }}/mingw-w64-clang-aarch64-poppler-${{ env.OSX_POPPLER_VERSION}}-1-any.pkg.tar.zst
-
-        wget https://github.com/sunderme/homebrew-qt6-modules/releases/download/${{ env.OSX_QT_VERSION }}/mingw-w64-clang-aarch64-poppler-qt6-${{ env.OSX_POPPLER_VERSION}}-1-any.pkg.tar.zst
-
-        pacman -U --noconfirm *.pkg.tar.zst
-
-        '
+        release: true
+        cache: false
+        update: false
+    - name: Verify and populate the installer-supplied MSYS2 keyring
+      run: |
+        set -euo pipefail
+        cd /usr/share/pacman/keyrings
+        sha256sum -c - <<'SUMS'
+        f8bd4d9e2015a326f35d1d7574fae3a4c67ab03482457cd109ae81cf6698ab31  msys2.gpg
+        a8d39040a7b6cc14bf4394b5d9c838443925c32b00a7d34e8729c972392dca04  msys2-trusted
+        62b67ba0217745c7df189092a70d6b7a5781577f6428a5391dccd897edb5756a  msys2-revoked
+        SUMS
+        pacman-key --init
+        pacman-key --populate msys2
+    - name: Update signed MSYS2 databases and core
+      run: exec pacman --noconfirm -Syu
+    - name: Complete the full upgrade in a new shell
+      run: exec pacman --noconfirm -Syu
+    - name: Install CLANGARM64 dependencies
+      run: >-
+        exec pacman --noconfirm -S --needed
+        git
+        make
+        mingw-w64-clang-aarch64-cmake
+        mingw-w64-clang-aarch64-toolchain
+        mingw-w64-clang-aarch64-ninja
+        mingw-w64-clang-aarch64-qt6-base
+        mingw-w64-clang-aarch64-qt6-declarative
+        mingw-w64-clang-aarch64-qt6-tools
+        mingw-w64-clang-aarch64-qt6-svg
+        mingw-w64-clang-x86_64-nsis
+        mingw-w64-clang-aarch64-quazip-qt6
+        mingw-w64-clang-aarch64-hunspell
+        mingw-w64-clang-aarch64-qt6-translations
+        mingw-w64-clang-aarch64-python-mingw-ldd
+        zip
+        unzip
+    - name: Verify and install signed MSYS2 ARM Poppler 26.10.0-1
+      run: |
+        set -euo pipefail
+        work=$(mktemp -d)
+        cd "$work"
+        base=https://repo.msys2.org/mingw/clangarm64
+        core=mingw-w64-clang-aarch64-poppler-26.10.0-1-any.pkg.tar.zst
+        qt=mingw-w64-clang-aarch64-poppler-qt6-26.10.0-1-any.pkg.tar.zst
+        for file in "$core" "$qt" ; do
+          for asset in "$file" "$file.sig" ; do
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' -o "$asset" "$base/$asset"
+          done
+        done
+        sha256sum --strict -c <<HASHES
+        e3619c8e7b38ac6549edebe05c4d9c9a05bbbc07367cf4d41ac22197956ca879  $core
+        4bee45efc9832d7181feb1d4c3b867b32521a2b5e5f9bdf263e1e2282a46e86a  $core.sig
+        d5b5608c7c7ab80c25677275cd887d31e258a49ae24e08238aa96b983278b897  $qt
+        a20b3b91252f89f108e3bd5dd0a2aed5e15465e64372819704928792b9992afa  $qt.sig
+        HASHES
+        for file in "$core" "$qt" ; do
+          pacman-key --verify "$file.sig" "$file"
+        done
+        awk '/^[[:space:]]*LocalFileSigLevel[[:space:]]*=/ {
+          count++
+          print "LocalFileSigLevel = Required TrustedOnly"
+          next
+        }
+        {print}
+        END {if (count != 1) exit 1}' /etc/pacman.conf > strict.conf
+        pacman --config "$work/strict.conf" --noconfirm -U "./$core" "./$qt"
+        for name in mingw-w64-clang-aarch64-poppler mingw-w64-clang-aarch64-poppler-qt6 ; do
+          [[ $(pacman -Q "$name") == "$name 26.10.0-1" ]]
+        done
     - name: Configure
       run: 'mkdir build
 

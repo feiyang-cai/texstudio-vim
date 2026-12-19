@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import time
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -14,6 +15,7 @@ API = 'https://api.github.com'
 UPSTREAM = 'texstudio-org/texstudio'
 MARKER = re.compile(r'<!-- upstream-release-sync:(stable|prerelease):([0-9]+\.[0-9]+\.[0-9]+(?:(?:alpha|beta|rc)[0-9]+)?):([0-9a-f]{40}):([0-9a-f]{40}) -->')
 RELEASE_VERSION = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+(?:(?:alpha|beta|rc)[0-9]+)?')
+STABLE_4910_HEAD = 'd6e3a259b174171faf6d5976613bd66db82fb510'
 PROTECTED_PATHS = {
     'VIM_REVISION',
     '.github/approved-vim-baseline.json',
@@ -391,6 +393,10 @@ def fetch_candidate(pr):
             raise RuntimeError('Sync candidate contains unresolved conflict markers')
         if conflict.returncode != 1:
             raise RuntimeError('Could not inspect sync candidate for conflict markers')
+    if ((fork_base, upstream_sha) == ('186611bcb2e942dd13d65bcfc64eafd7618938d2',
+                                      '429bdae2e446c5cca42fcee3454965446a62c52c')
+            and sha != STABLE_4910_HEAD):
+        raise RuntimeError('Unreviewed 4.9.10 source head')
     verify_candidate_whitespace(fork_base, sha)
 
 
@@ -437,7 +443,48 @@ def reviewed_merge_tree(base, head):
     tree = result.stdout.strip()
     if result.returncode or not re.fullmatch(r'[0-9a-f]{40}', tree):
         raise RuntimeError('Could not construct a conflict-free reviewed merge tree')
+    # The stable 4.9.10 source has two merge bases with master. Only the
+    # reviewed one-file controller deployment may correct the CD regression.
+    if head == STABLE_4910_HEAD:
+        return preserve_4910_cd(base, tree)
     return tree
+
+
+def preserve_4910_cd(base, tree):
+    previous = '066c2c8c09e9995129efdc903d3480a8e9c72255'
+    controller = '.github/scripts/upstream-release-controller.py'
+    cd = '.github/workflows/cd.yml'
+
+    def git(*args, env=None):
+        return subprocess.check_output(['git', *args], text=True, env=env).strip()
+
+    if (git('rev-parse', base + '^1') != previous
+            or git('diff', '--no-renames', '--name-only', previous, base) != controller
+            or git('ls-tree', base, controller) != git('ls-tree', tree, controller)
+            or not git('ls-tree', base, controller).startswith('100644 blob ')):
+        raise RuntimeError('Unexpected 4.9.10 controller deployment')
+
+    # Compare against historical pins without embedding the new controller's
+    # own hash. Never return a tree containing the historical controller.
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dict(os.environ, GIT_INDEX_FILE=str(Path(tmp) / 'index'))
+
+        def restore(path, commit):
+            blob = git('rev-parse', f'{commit}:{path}')
+            git('update-index', '--cacheinfo', f'100644,{blob},{path}', env=env)
+
+        git('read-tree', tree, env=env)
+        restore(controller, previous)
+        if git('write-tree', env=env) != '2f9d41c240ace4ce6171459ef1214f85c7ca03a8':
+            raise RuntimeError('Unexpected automatic 4.9.10 tree')
+        restore(cd, previous)
+        if git('write-tree', env=env) != '3570847e17a94d59d964fcda8ba114209c454848':
+            raise RuntimeError('Unexpected corrected 4.9.10 tree')
+        restore(controller, base)
+        corrected = git('write-tree', env=env)
+    if git('diff', '--no-renames', '--name-only', tree, corrected) != cd:
+        raise RuntimeError('Unexpected 4.9.10 correction scope')
+    return corrected
 
 
 def verify_source_revision(sha, baseline):

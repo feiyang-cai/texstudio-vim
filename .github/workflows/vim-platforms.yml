@@ -70,6 +70,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: msys2/setup-msys2@v2
+        if: matrix.msystem != 'CLANGARM64'
         with:
           msystem: ${{ matrix.msystem }}
           update: true
@@ -79,6 +80,40 @@ jobs:
             ${{ matrix.package }}-qt6-declarative ${{ matrix.package }}-qt6-tools
             ${{ matrix.package }}-qt6-svg ${{ matrix.package }}-quazip-qt6
             ${{ matrix.package }}-hunspell ${{ matrix.package }}-python
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e
+        if: matrix.msystem == 'CLANGARM64'
+        with:
+          msystem: CLANGARM64
+          release: true
+          cache: false
+          update: false
+      - name: Verify and populate the installer-supplied MSYS2 keyring
+        if: matrix.msystem == 'CLANGARM64'
+        run: |
+          set -euo pipefail
+          cd /usr/share/pacman/keyrings
+          sha256sum -c - <<'SUMS'
+          f8bd4d9e2015a326f35d1d7574fae3a4c67ab03482457cd109ae81cf6698ab31  msys2.gpg
+          a8d39040a7b6cc14bf4394b5d9c838443925c32b00a7d34e8729c972392dca04  msys2-trusted
+          62b67ba0217745c7df189092a70d6b7a5781577f6428a5391dccd897edb5756a  msys2-revoked
+          SUMS
+          pacman-key --init
+          pacman-key --populate msys2
+      - name: Update signed MSYS2 databases and core
+        if: matrix.msystem == 'CLANGARM64'
+        run: exec pacman --noconfirm -Syu
+      - name: Complete the full upgrade in a new shell
+        if: matrix.msystem == 'CLANGARM64'
+        run: exec pacman --noconfirm -Syu
+      - name: Install Windows ARM Vim dependencies
+        if: matrix.msystem == 'CLANGARM64'
+        run: >-
+          exec pacman --noconfirm -S --needed
+          git ${{ matrix.package }}-cmake ${{ matrix.package }}-toolchain
+          ${{ matrix.package }}-ninja ${{ matrix.package }}-qt6-base
+          ${{ matrix.package }}-qt6-declarative ${{ matrix.package }}-qt6-tools
+          ${{ matrix.package }}-qt6-svg ${{ matrix.package }}-quazip-qt6
+          ${{ matrix.package }}-hunspell ${{ matrix.package }}-python
       - name: Configure
         run: >-
           cmake -S . -B build-vim -G Ninja -DCMAKE_BUILD_TYPE=Debug
